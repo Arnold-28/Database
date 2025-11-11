@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Student Canteen Mangement</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background-color: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+        }
+        h1 {
+            color: #333;
+            text-align: center;
+        }
+        .search-box {
+            margin: 20px 0;
+            text-align: center;
+        }
+        input[type="text"] {
+            padding: 8px;
+            width: 200px;
+            margin-right: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+        button {
+            padding: 8px 20px;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        button:hover {
+            background-color: #45a049;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+        }
+        th, td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #ddd;
+        }
+        th {
+            background-color: #f2f2f2;
+        }
+        .total {
+            margin-top: 20px;
+            text-align: right;
+            font-weight: bold;
+        }
+        .error-message {
+            color: red;
+            text-align: center;
+            margin-top: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Student Canteen Menu Finder</h1>
+        <div class="search-box">
+            <input type="text" id="searchInput" placeholder="Enter Student ID or Name">
+            <select id="foodSelect">
+                <option value="">All Food Items</option>
+            </select>
+            <button onclick="searchStudent()">Search</button>
+        </div>
+        <div id="results">
+            <!-- Results will be displayed here -->
+        </div>
+    </div>
+
+    <script>
+        async function searchStudent() {
+            const searchValue = document.getElementById('searchInput').value;
+            if (!searchValue) {
+                alert('Please enter a Student ID or Name');
+                return;
+            }
+
+            try {
+                const response = await fetch(`/search?q=${encodeURIComponent(searchValue)}`);
+                const data = await response.json();
+
+                console.log('Response from /search:', data);
+                const resultsDiv = document.getElementById('results');
+
+                if (!data) {
+                    resultsDiv.innerHTML = '<div class="error-message">No data received</div>';
+                    return;
+                }
+
+                // Support two response shapes: an array (results) or an object { results: [...], message: '...' }
+                let rows = [];
+                if (Array.isArray(data)) {
+                    rows = data;
+                } else if (Array.isArray(data.results)) {
+                    rows = data.results;
+                } else if (data.message && !data.results) {
+                    // server returned a message (no results)
+                    resultsDiv.innerHTML = `<div class="error-message">${data.message}</div>`;
+                    return;
+                }
+
+                if (!rows || rows.length === 0) {
+                    resultsDiv.innerHTML = '<div class="error-message">No records found</div>';
+                    return;
+                }
+
+                let totalBill = 0;
+                let html = `
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Student Name</th>
+                                <th>Food Item</th>
+                                <th>Quantity</th>
+                                <th>Price</th>
+                                <th>Total Cost</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                `;
+
+                rows.forEach(item => {
+                    // handle possible string numbers from DB
+                    const price = Number(item.price) || 0;
+                    const quantity = Number(item.quantity) || 0;
+                    const total_cost = Number(item.total_cost) || price * quantity;
+
+                    html += `
+                        <tr>
+                            <td>${item.student_name}</td>
+                            <td>${item.food_name}</td>
+                            <td>${quantity}</td>
+                            <td>$${price.toFixed(2)}</td>
+                            <td>$${total_cost.toFixed(2)}</td>
+                        </tr>
+                    `;
+                    totalBill += total_cost;
+                });
+
+                html += `
+                        </tbody>
+                    </table>
+                    <div class="total">Total Bill: $${totalBill.toFixed(2)}</div>
+                `;
+
+                resultsDiv.innerHTML = html;
+            } catch (error) {
+                console.error('Fetch error:', error);
+                document.getElementById('results').innerHTML = 
+                    `<div class="error-message">Error fetching data: ${error.message}</div>`;
+            }
+        }
+
+        // Populate food items dropdown on load
+        document.addEventListener('DOMContentLoaded', async () => {
+            try {
+                const resp = await fetch('/food-items');
+                const items = await resp.json();
+                const sel = document.getElementById('foodSelect');
+                items.forEach(it => {
+                    const opt = document.createElement('option');
+                    opt.value = it.food_id;
+                    opt.textContent = `${it.food_name} ($${Number(it.price).toFixed(2)})`;
+                    sel.appendChild(opt);
+                });
+            } catch (err) {
+                console.error('Failed to load food items:', err);
+            }
+        });
+    </script>
+</body>
+</html>
